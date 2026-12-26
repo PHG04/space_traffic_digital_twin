@@ -2,35 +2,29 @@
 
 A digital twin of low Earth orbit: a software copy of the real satellite population,
 synchronised with public tracking data, that can run ahead of the wall clock to find
-close approaches before they happen — and rehearse the avoidance manoeuvre that fixes
-them, without touching the real sky.
+close approaches before they happen and rehearse the maneuver that avoids them.
 
 The repo contains **two implementations sharing one architecture**:
 
 | | Where | Stack | Role |
 |---|---|---|---|
-| **Browser twin** | [`web/`](web/) | satellite.js (SGP4) + Three.js, no build step | The demo. Live data, guided tour, runs anywhere. |
+| **Browser twin** | [`web/`](web/) | satellite.js (SGP4), Three.js, no build step | The demo, with live data. |
 | **Research sim** | [`src/`](src/) + [`dashboard/`](dashboard/) | Python, NumPy/SciPy, Poliastro, Dash | The original prototype the twin grew from. |
 
 **▶ Try it: [pierregathy.com/projects/space-traffic-digital-twin](https://pierregathy.com/projects/space-traffic-digital-twin.html)**
 
-## What the demo teaches
+## The demo in five steps
 
-The guided tour walks the digital-twin loop in four beats:
-
-1. **Mirror** — the globe is a live map of the real catalog (CelesTrak GP elements,
-   propagated with SGP4 in your browser, Earth rotated to true GMST). The ISS is tagged
-   so you have a landmark. Reality plays at 1× — it has no other setting.
-2. **Predict** — the view splits: reality on the left, the twin on the right. The twin
-   sweeps the next 3 hours of orbits in about a second and ranks the closest approaches
-   it finds, with countdowns. You can replay any of them at 25× before they happen.
-3. **Act** — pick the tightest pass and nudge one satellite along-track by centimetres
-   per second. The Clohessy–Wiltshire drift (≈ −3·Δv per second of lead time) opens the
-   miss distance by kilometres. The real satellite never moved.
-4. **Explore** — free sandbox: playback speed, alert threshold, constellation choice,
-   plus a researcher mode that feeds the twin time-correlated sensor noise and tallies
-   the close passes it consequently misses or hallucinates — the project's original
-   research question.
+1. **The sky.** Every active satellite in low Earth orbit that CelesTrak publishes, about
+   15,000, placed with SGP4 in your browser.
+2. **Copy it.** The globe gets its own clock, so it can run up to three hours ahead.
+3. **Predict.** The browser compares every satellite with every other for the next three
+   hours. It marks each pass closer than 5 km and lists the closest five, which you can watch.
+4. **Act.** Change one satellite's speed by a few centimeters per second and see the new miss
+   distance, the rough odds, and whether the new path comes close to anything else.
+5. **Explore.** Change the playback speed, find a satellite by name, set the warning distance,
+   and add tracking error to see which warnings the copy would miss or invent. That is the
+   question the Python project started with.
 
 ## Running the browser twin locally
 
@@ -40,37 +34,49 @@ python -m http.server 8000   # any static server works; file:// won't (ES module
 # open http://localhost:8000
 ```
 
-Both the hosted and the standalone page fetch live elements through a small
-caching proxy (`api/tle.js` in the website repo, CORS-open) because CelesTrak
-doesn't serve CORS headers itself. If the proxy is unreachable, the page falls
-back to the bundled snapshot in `web/data/` (stamped in `tle-manifest.json`) —
-and the corner badge labels the data age either way.
+There is no build step, and the libraries are in `web/js/vendor/`.
 
-### Mirroring contract
+### Where the orbits come from
 
-The browser twin is developed here and mirrored byte-for-byte into the website repo
-([PHG04/website](https://github.com/PHG04/website)) — edit in one place, copy to the other:
+The page downloads the catalog from CelesTrak itself. CelesTrak allows one download per
+address after each update, every two hours, so the browser keeps its copy for that long.
+If CelesTrak refuses, the page tries these in order:
 
-| canonical (this repo) | mirror (website repo) |
-|---|---|
-| `web/js/digital-twin.js` | `assets/js/digital-twin.js` |
-| `web/css/digital-twin.css` | `assets/css/digital-twin.css` |
-| `web/data/*` | `assets/data/*` |
+1. a cached copy at `pierregathy.com/api/orbits`
+2. the visitor's last copy or `web/data/orbits.csv`, whichever is newer
+
+The line under the globe says how old the orbits are. To refresh the bundled copy:
+
+```bash
+curl --compressed --fail https://pierregathy.com/api/orbits -o web/data/orbits.csv
+```
+
+The CSV format matters. Satellites launched since mid-2026 have catalog numbers above 99999,
+which do not fit in the older two-line format, so a two-line feed leaves them out.
+
+### Two copies of these files
+
+`web/js`, `web/css/digital-twin.css` and `web/data` are also in the website repo under
+`assets/js`, `assets/css` and `assets/data`. Change them in one place and copy them to the other.
 
 ## Architecture
 
-One tick loop, six concerns. Each Python module has a matching section in
-`web/js/digital-twin.js` (marked `§2–§9` in the file header):
-
-| Python | Browser twin | Job |
+| Python | Browser | Job |
 |---|---|---|
-| `src/orbital_mechanics/` | §3 | Kepler + J2 propagation (Python) / SGP4 on real TLEs (JS), positions at fixed substeps, interpolated for rendering |
-| `src/conjunction_detection/spatial_index.py` | §4 | KDTree range queries (Python) / uniform spatial hash (JS) |
-| `src/conjunction_detection/conjunction_analyzer.py` | §5 | Pair screening; the JS adds an analytic closest-approach solve between substeps so fast crossings can't slip between frames |
-| `src/risk_assessment/` | §6 | Collision probability from miss distance + lead-time-dependent position uncertainty |
-| `src/sensor_simulation/` | §7 | Gaussian / correlated tracking noise (Ornstein–Uhlenbeck in the JS) |
-| — | §8 | What-if manoeuvres via Clohessy–Wiltshire offsets (twin-side only) |
-| `dashboard/app.py` (Dash) | §10+ | 3D visualisation, event list, controls |
+| `src/orbital_mechanics/` | `twin-core.js`: `parseCatalog`, `stateAt` | Kepler and J2 in Python, SGP4 in the browser |
+| `src/conjunction_detection/` | `twin-core.js`: `findPasses`, `closest` | KD-tree in Python, 3D grid in the browser. The browser solves for the closest approach between time steps, so a fast crossing is not skipped |
+| `src/risk_assessment/` | `twin-core.js`: `odds` | Rough collision odds from the miss distance and the time ahead |
+| `src/sensor_simulation/` | `digital-twin.js`: `showWarnings` | Tracking error and the warnings it changes |
+| | `twin-core.js`: `push` | Avoidance maneuvers with the Clohessy–Wiltshire equations |
+| | `twin-worker.js` | Runs the math on up to three background threads |
+| `dashboard/app.py` | `digital-twin.js` | The view and the controls |
+
+### Accuracy
+
+Checked on December 26, 2026 against the Python `sgp4` package and a KD-tree search, over ten
+minutes and 15,585 satellites. Both found the same 239 passes closer than 5 km. Distances
+differed by at most 2.2 m and times by at most 6 ms. For a push of 15 cm/s, the shift after two
+hours was within 0.4% of a numerical integration with J2 for 95% of 300 satellites.
 
 ## Running the Python sim
 
@@ -88,8 +94,8 @@ positions. Configuration knobs (thresholds, fleet size, time step) live in
 
 ## Data sources
 
-- **CelesTrak GP elements** (https://celestrak.org) — the public two-line element
-  catalog; `web/data/` holds a filtered LEO snapshot (11–17 rev/day) for offline use.
+- **CelesTrak GP elements** (https://celestrak.org), as CSV. The demo keeps satellites that
+  make 11 to 17 orbits a day.
 - **SGP4** via [satellite.js](https://github.com/shashwatak/satellite-js) — the
   standard propagator for exactly this data.
 - **Natural Earth 110m** coastlines (public domain), drawn onto the globe texture.
@@ -103,9 +109,9 @@ operational screening system:
   and computes Pc from the joint uncertainty ellipsoid (Foster, Chan, Alfano…).
   The probabilities shown are order-of-magnitude indicators on a deliberately
   conservative ~km-scale sigma, which is honest for public GP data.
-- The browser tracks a subset of the catalog (up to 2,500 of ~15k LEO objects) to
-  stay at 60 fps on ordinary hardware; the subset is an even stride, famous
-  spacecraft pinned.
+- The catalog covers active satellites only. Debris and dead satellites are left out.
+- Pairs that move slower than 0.15 km/s relative to each other are skipped, because they are
+  docked or flying in formation.
 - GP elements are themselves km-accurate and degrade over days; the demo shows the
   data age rather than pretending otherwise.
 - The Python sim's propagators are Kepler/J2 on osculating elements — fine for

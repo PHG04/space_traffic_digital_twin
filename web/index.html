@@ -1,71 +1,36 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Space Traffic Digital Twin — browser demo</title>
-  <meta name="description" content="A digital twin of low Earth orbit in your browser: real CelesTrak GP data propagated with SGP4 — mirror the sky, predict close approaches, rehearse avoidance manoeuvres." />
-  <meta name="theme-color" content="#0A0E14" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/digital-twin.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space traffic digital twin</title>
+  <meta name="description" content="A live map of every active satellite in low Earth orbit. It projects the orbits three hours ahead and finds the closest passes.">
+  <meta name="theme-color" content="#0A0E14">
+  <link rel="stylesheet" href="css/digital-twin.css">
   <style>
-    /* Minimal token set — the demo stylesheet carries fallbacks for the rest. */
+    @font-face { font-family: Outfit; src: url(fonts/outfit-latin.woff2) format("woff2"); font-weight: 100 900; }
     :root {
-      --bg: #0A0E14; --bg-1: #121721; --bg-2: #1A2030; --bg-3: #242C40;
-      --line: #222A3A; --line-strong: #323B50;
-      --ink: #E8EDF5; --ink-2: #B9C2D1; --ink-3: #7F8AA0; --ink-4: #55607A;
-      --accent: #8FD5C0; --accent-hi: #B6E5D6; --accent-lo: #5FA890;
-      --accent-wash: rgba(143, 213, 192, 0.10);
-      --font-sans: "Space Grotesk", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+      --night: #0A0E14; --star: #F2F5FA; --star-2: #C4CCDA; --star-3: #97A3B8; --rule: rgba(196, 204, 218, .16);
+      --ice: #A9C1FF; --amber: #F2AE55; --face: Outfit, "Century Gothic", Arial, sans-serif; --gutter: 64px;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0; background: var(--bg); color: var(--ink);
-      font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
-    }
-    .page { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
-    .head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
-    .head h1 { font-size: 1.25rem; font-weight: 600; margin: 0; }
-    .head a { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
-    .head a:hover { text-decoration: underline; }
-    .sub { margin: 0 0 10px; color: var(--ink-3); font-size: 0.88rem; line-height: 1.5; max-width: 70ch; }
+    body { margin: 0; padding: 32px var(--gutter) 64px; background: var(--night); color: var(--star-2); font: 400 17px/27px var(--face); color-scheme: dark; }
+    main { max-width: 1240px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; margin-bottom: 32px; }
+    h1 { margin: 0; color: var(--star); font-size: 24px; line-height: 32px; font-weight: 300; }
+    header a { margin-left: 24px; color: var(--ice); }
+    header a:first-child { margin-left: 0; }
+    @media (max-width: 860px) { :root { --gutter: 20px; } }
   </style>
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-      "satellite": "https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/+esm"
-    }
-  }
-  </script>
 </head>
 <body>
-  <div class="page">
-    <div class="head">
-      <h1>Space Traffic Digital Twin <span style="color:var(--ink-4);font-weight:400">· browser demo</span></h1>
-      <span>
-        <a href="https://github.com/PHG04/space_traffic_digital_twin">↗ repository</a>
-        &nbsp;·&nbsp;
-        <a href="https://pierregathy.com/projects/space-traffic-digital-twin.html">↗ project write-up</a>
-      </span>
-    </div>
-    <p class="sub">
-      Real orbits from the CelesTrak GP catalog, propagated with SGP4 in your browser — fetched live
-      through the caching proxy at pierregathy.com (CORS-open), with the bundled snapshot in
-      <code>web/data/</code> as offline fallback. Serve this folder over HTTP
-      (e.g. <code>python -m http.server</code> in <code>web/</code>) — module imports don't work from file://.
-    </p>
-
-    <section id="twin-demo"
-             data-twin
-             data-twin-data-base="./data/"
-             data-twin-api-base="https://pierregathy.com/api"
-             aria-label="Interactive digital twin of low Earth orbit"></section>
-  </div>
-
+  <main>
+    <header>
+      <h1>Space traffic digital twin</h1>
+      <nav><a href="https://pierregathy.com/projects/space-traffic-digital-twin.html">About the project</a><a href="https://github.com/PHG04/space_traffic_digital_twin">Code</a></nav>
+    </header>
+    <section id="twin-demo" data-twin-data="data/" data-twin-feed="https://pierregathy.com/api/orbits" aria-label="Interactive digital twin of low Earth orbit"></section>
+  </main>
   <script type="module">
     import { startDigitalTwin } from "./js/digital-twin.js";
     startDigitalTwin(document.getElementById("twin-demo"));
