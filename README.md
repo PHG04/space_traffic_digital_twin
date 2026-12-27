@@ -16,7 +16,7 @@ The repo contains **two implementations sharing one architecture**:
 ## The demo in five steps
 
 1. **The sky.** Every active satellite in low Earth orbit that CelesTrak publishes, about
-   15,000, placed with SGP4 in your browser.
+   16,000, placed with SGP4 in your browser.
 2. **Copy it.** The globe gets its own clock, so it can run up to three hours ahead.
 3. **Predict.** The browser compares every satellite with every other for the next three
    hours. It marks each pass closer than 5 km and lists the closest five, which you can watch.
@@ -74,8 +74,8 @@ which do not fit in the older two-line format, so a two-line feed leaves them ou
 
 ### Accuracy
 
-Checked on December 26, 2026 against the Python `sgp4` package and a KD-tree search, over ten
-minutes and 15,585 satellites. Both found the same 239 passes closer than 5 km. Distances
+Checked on December 27, 2026 against the Python `sgp4` package and a KD-tree search, over ten
+minutes and 16,208 satellites. Both found the same 245 passes closer than 5 km. Distances
 differed by at most 2.2 m and times by at most 6 ms. For a push of 15 cm/s, the shift after two
 hours was within 0.4% of a numerical integration with J2 for 95% of 300 satellites.
 
