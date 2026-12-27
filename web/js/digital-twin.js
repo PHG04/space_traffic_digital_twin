@@ -49,23 +49,33 @@ async function get(url, wait) {
 const stamp = body => Date.parse(body.slice(10, body.indexOf("\n")));
 
 // CelesTrak allows one download per address after each update, every 2 hours, so a fresh copy is reused.
-// If it refuses, the site's own copy is next, then the newest of the visitor's last copy and the bundled one.
-async function loadCatalog({ feed, snapshot }) {
+// If it refuses, the site's own copy is next. CelesTrak can also be very slow, so after 1.5 seconds the page
+// starts with the newer of the visitor's last copy and the bundled one, and `late` gets the live one.
+async function loadCatalog({ feed, snapshot, late }) {
   const shelf = await globalThis.caches?.open("orbits").catch(() => null);
   const saved = await shelf?.match(CELESTRAK).then(r => r?.text()).catch(() => null);
   if (saved && Date.now() - stamp(saved) < 2 * HOUR) return { body: saved, live: true };
-  for (const [url, wait] of [[CELESTRAK, 20000], [feed, 25000]]) {
-    if (!url) continue;
-    try {
-      let body = await get(url, wait);
-      if (!body.startsWith("# fetched")) body = `# fetched ${new Date().toISOString()}\n${body}`;
-      shelf?.put(CELESTRAK, new Response(body)).catch(() => {});
-      return { body, live: Date.now() - stamp(body) < 24 * HOUR };
-    } catch (error) { console.info("[digital twin]", error.message); }
-  }
-  const bundled = await get(snapshot, 25000).catch(() => null);
+  const fresh = (async () => {
+    for (const [url, wait] of [[CELESTRAK, 30000], [feed, 55000]]) {
+      if (!url) continue;
+      try {
+        let body = await get(url, wait);
+        if (!body.startsWith("# fetched")) body = `# fetched ${new Date().toISOString()}\n${body}`;
+        shelf?.put(CELESTRAK, new Response(body)).catch(() => {});
+        return { body, live: Date.now() - stamp(body) < 24 * HOUR };
+      } catch (error) { console.info("[digital twin]", error.message); }
+    }
+    return null;
+  })();
+  let arrived = null;
+  fresh.then(got => { arrived = got; });
+  const first = await Promise.race([fresh, new Promise(done => setTimeout(done, 1500))]);
+  if (first) return first;
+  const bundled = await get(snapshot, 30000).catch(() => null);
   const body = [saved, bundled].filter(Boolean).sort((a, b) => stamp(b) - stamp(a))[0];
-  return body ? { body, live: false } : null;
+  if (arrived || !body) return arrived || fresh;
+  fresh.then(got => late(got && stamp(got.body) > stamp(body) ? got : null));
+  return { body, live: false };
 }
 
 // ---- Scene ------------------------------------------------------------------
@@ -292,6 +302,7 @@ export function startDigitalTwin(root) {
   };
   const now = () => Date.now();
 
+  const frames = new Map();
   // ---- Workers: the first also calculates the positions, the others only share the search.
   const crew = Array.from({ length: clamp((navigator.hardwareConcurrency || 4) - 1, 1, 3) }, () => new Worker(new URL("./twin-worker.js", import.meta.url), { type: "module" }));
   const asks = new Map(); let askId = 0, ready = 0;
@@ -309,10 +320,19 @@ export function startDigitalTwin(root) {
   });
 
   async function boot() {
-    const got = await loadCatalog({ feed, snapshot: `${data}orbits.csv` });
+    const got = await loadCatalog({ feed, snapshot: `${data}orbits.csv`, late });
     if (!got) { wait.textContent = "The orbits did not load. Check your connection and reload the page."; return; }
-    S.live = got.live;
+    use(got);
+  }
+  function use(got) {
+    S.live = got.live; S.scan = null; S.passes = null; ready = 0;
     crew.forEach(w => w.postMessage({ type: "load", text: got.body }));
+  }
+  // Live orbits that arrive after the page has started. Someone already looking at a pass gets to choose.
+  function late(got) {
+    if (got && (S.step === "sky" || S.step === "copy")) return use(got);
+    S.newer = got; S.refused = !got;
+    if (S.cat) showSource();
   }
 
   function onCatalog(m) {
@@ -322,17 +342,22 @@ export function startDigitalTwin(root) {
     for (const a of ["pa", "va", "pb", "vb"]) g.setAttribute(a, new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("position", g.attributes.pa);
     g.setAttribute("kind", new THREE.BufferAttribute(Float32Array.from(m.groups), 1));
+    tags.forEach((el, key) => { if (key.startsWith("f")) { el.remove(); tags.delete(key); } });
     S.cat.famous.forEach(i => label(`f${i}`, FAMOUS[m.ids[i]]));
     orbitsOf(S.cat.famous).then(sats => { S.famous = sats; });
-    const age = now() - m.fetchedAt;
-    $(".twin__foot").innerHTML = `${S.live ? `Orbits from <a href="https://celestrak.org">CelesTrak</a>, downloaded ${age < 90000 ? "just now" : `${duration(age)} ago`}.`
-      : `CelesTrak was not available, so these orbits are a copy from ${new Date(m.fetchedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`} Debris and inactive satellites are not included.`;
+    frames.clear(); drawn = null; unpick();
+    showSource();
     show(S.step);
+  }
+  function showSource() {
+    const m = S.cat, age = now() - m.fetchedAt;
+    $(".twin__foot").innerHTML = `${S.live ? `Orbits from <a href="https://celestrak.org">CelesTrak</a>, downloaded ${age < 90000 ? "just now" : `${duration(age)} ago`}.`
+      : `${S.newer ? "These" : `CelesTrak ${S.refused ? "was not available" : "has not answered yet"}, so these`} orbits are a copy from ${new Date(m.fetchedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`} Debris and inactive satellites are not included.${S.newer ? ' <button type="button" data-newer>Use the live orbits, which have just arrived</button>' : ""}`;
   }
 
   // ---- Positions
-  const frames = new Map(); let busy = null, drawn = null;
-  function onFrame(m) { busy = null; frames.set(m.k, m); for (const k of frames.keys()) if (Math.abs(k - Math.floor(S.t / FRAME)) > 4) frames.delete(k); }
+  let busy = null, drawn = null;
+  function onFrame(m) { busy = null; if (m.pos.length !== S.cat.n * 3) return; frames.set(m.k, m); for (const k of frames.keys()) if (Math.abs(k - Math.floor(S.t / FRAME)) > 4) frames.delete(k); }
   function positions() {
     const k = Math.floor(S.t / FRAME), a = frames.get(k), b = frames.get(k + 1);
     if (!busy) for (const want of [k, k + 1, k + 2, k + 3]) if (!frames.has(want)) { busy = want; crew[0].postMessage({ type: "frame", k: want, t: want * FRAME }); break; }
@@ -639,6 +664,7 @@ export function startDigitalTwin(root) {
     if ("replay" in d) playPass();
     if (d.speed) { S.speed = +d.speed; $$("[data-speed]").forEach(x => x.setAttribute("aria-pressed", x === b)); }
     if (d.hit) { pickAndSay(+d.hit); const at = dotAt(+d.hit, new THREE.Vector3()); cam.go(new THREE.Vector3(), cam.away, at); }
+    if ("newer" in d) { use(S.newer); S.newer = null; show("sky"); }
     if ("again" in d) { search(); show("predict"); }
   });
   root.addEventListener("input", e => {
@@ -689,6 +715,7 @@ export function startDigitalTwin(root) {
     gl.sun.value.copy(sunAt(S.t));
     gl.earth.rotation.y = gstime(new Date(S.t));
     if (S.cat) positions();
+    if (S.cat && drawn === null) return;
     gl.dots.material.uniforms.only.value = S.only;
     gl.spots.visible = !!S.passes && (S.step === "predict" || S.step === "explore") && cam.away > 1;
     gl.dots.material.uniforms.faint.value = gl.pass.visible && cam.away < 1 ? 0.35 : S.step === "predict" && S.passes ? 0.4 : 1;

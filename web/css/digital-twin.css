@@ -45,7 +45,7 @@
 .twin .twin__go:hover { background: var(--star); border-color: var(--star); color: var(--night); }
 .twin .twin__go:active { background: var(--amber); border-color: var(--amber); }
 .twin__pair { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; }
-.twin__pair [data-replay], .twin [data-again] { color: var(--ice); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.twin__pair [data-replay], .twin [data-again], .twin [data-newer] { color: var(--ice); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 
 .twin__groups { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .twin__groups button { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--rule); font-size: 16px; font-variant-numeric: tabular-nums; }

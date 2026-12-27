@@ -45,7 +45,8 @@ If CelesTrak refuses, the page tries these in order:
 1. a cached copy at `pierregathy.com/api/orbits`
 2. the visitor's last copy or `web/data/orbits.csv`, whichever is newer
 
-The line under the globe says how old the orbits are. To refresh the bundled copy:
+CelesTrak can take 15 seconds to answer. After 1.5 seconds the page starts with its newest copy
+and switches when the live orbits arrive. The line under the globe says how old the orbits are. To refresh the bundled copy:
 
 ```bash
 curl --compressed --fail https://pierregathy.com/api/orbits -o web/data/orbits.csv
