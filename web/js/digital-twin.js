@@ -501,7 +501,7 @@ export function startDigitalTwin(root) {
   const tags = new Map();
   function label(key, words, soft) {
     let el = tags.get(key);
-    if (!el) { el = document.createElement("span"); names.append(el); tags.set(key, el); }
+    if (!el) { el = document.createElement("span"); el.hidden = true; names.append(el); tags.set(key, el); }
     if (el.textContent !== words) el.textContent = words;
     el.classList.toggle("twin__soft", !!soft);
     return el;
